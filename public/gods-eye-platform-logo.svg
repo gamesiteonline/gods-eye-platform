@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 176" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">GOD'S EYE — Global Intelligence Platform</title>
+  <desc id="desc">A geometric cyan eye and coordinate mark beside the GOD'S EYE wordmark.</desc>
+  <rect width="640" height="176" rx="18" fill="#07101a"/>
+  <g transform="translate(20 20)">
+    <path d="M7 68C24 39 48 24 79 24s55 15 72 44c-17 29-41 44-72 44S24 97 7 68Z" stroke="#52e7f5" stroke-width="4"/>
+    <circle cx="79" cy="68" r="24" stroke="#b8f9fc" stroke-width="3"/>
+    <circle cx="79" cy="68" r="9" fill="#52e7f5"/>
+    <path d="M79 1v18m0 98v18M12 68H0m158 0h-12" stroke="#52e7f5" stroke-width="2.5" opacity=".86"/>
+    <path d="m20 17 10 10m98 82 10 10m0-102-10 10m-98 82-10 10" stroke="#52e7f5" stroke-width="1.6" opacity=".38"/>
+  </g>
+  <text x="204" y="91" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="48" font-weight="650" letter-spacing="8" fill="#effaff">GOD'S EYE</text>
+  <text x="208" y="122" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="500" letter-spacing="5" fill="#7f9ba9">GLOBAL INTELLIGENCE PLATFORM</text>
+  <text x="208" y="149" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" font-weight="500" letter-spacing="3" fill="#42c8d6">SEE THE WORLD. UNDERSTAND EVERYTHING.</text>
+</svg>
