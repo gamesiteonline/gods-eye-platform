@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { AdminPage } from "./pages/AdminPage";
 import { GlobalPage } from "./pages/GlobalPage";
+import { InvitePage } from "./pages/InvitePage";
+import { LoginPage } from "./pages/LoginPage";
 import { ModulePage } from "./pages/ModulePage";
 
 const queryClient = new QueryClient({
@@ -35,6 +38,8 @@ export function App() {
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<GlobalPage />} />
+            <Route path="login" element={<LoginPage />} />
+            <Route path="invite/:token" element={<InvitePage />} />
             <Route path="locations" element={<ModulePage moduleId="locations" />} />
             <Route path="satellites" element={<ModulePage moduleId="satellites" />} />
             <Route path="cameras" element={<ModulePage moduleId="cameras" />} />
@@ -45,7 +50,7 @@ export function App() {
             <Route path="incidents" element={<ModulePage moduleId="incidents" />} />
             <Route path="events" element={<ModulePage moduleId="events" />} />
             <Route path="reports" element={<ModulePage moduleId="reports" />} />
-            <Route path="admin" element={<ModulePage moduleId="admin" />} />
+            <Route path="admin" element={<AdminPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

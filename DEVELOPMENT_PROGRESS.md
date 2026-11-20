@@ -2,17 +2,17 @@
 
 ## 2026-11-19 — first interactive Web/API foundation
 
-The approved specification is in implementation. The current runnable slice includes the responsive React operations shell; CesiumJS Earth view; dated, attributed NASA GIBS MODIS Terra imagery; fictional/demo-only API records; marker details and category-layer visibility; live WGS-84 pointer/click coordinate readout; search of supported coordinate and demo-name queries; local-browser saves for demo locations; distance/approximate-area measurements; an unknown-route recovery page; NestJS health and demo endpoints; a runtime NASA sample-tile probe; and Swagger/OpenAPI. The public manifest declares all 12 application page routes.
+The approved specification is in implementation. The runnable slice includes the responsive React operations shell; CesiumJS Earth view; dated, attributed NASA GIBS MODIS Terra imagery; fictional/demo-only API records; marker details and category-layer visibility; live WGS-84 pointer/click coordinate readout; search of supported coordinate and demo-name queries; local-browser saves for demo locations; distance/approximate-area measurements; an unknown-route recovery page; NestJS health and demo endpoints; a runtime NASA sample-tile probe; and Swagger/OpenAPI. The public manifest declares all 12 application page routes.
 
 At live preview smoke-test time, the web shell, an unmatched SPA path, and `/manus-routes.json` returned HTTP 200. API liveness, readiness, fictional overview, `/api/v1/integrations/nasa-gibs/check`, and `/api/docs` also returned HTTP 200. The NASA GIBS sample check returned `connected`, HTTP 200, with `sampleDate: 2026-11-18` and `mode: historical`. This is a single real daily historical tile, not a live video or a claim that every scene/layer is available. The UI says `SAMPLE OK` for this server-side check; browser tile rendering may still vary. On readiness, the API explicitly reports PostgreSQL and object storage as `awaiting configuration`; the top-level status is ready for demo mode only.
 
-Validation completed against the current source: `corepack pnpm typecheck` passed; `corepack pnpm lint` succeeded with zero warnings; `corepack pnpm test` passed two files/four tests (NASA helper and route-manifest contracts); and `corepack pnpm build` succeeded (strict web/API typecheck, Vite production build and API compile; 2,180 modules transformed). The UI controls and Cesium rendering have not yet had a browser/mobile end-to-end or visual test. A clean dependency install from an empty cache has not been tested.
+Validation at that checkpoint: `corepack pnpm typecheck` passed; `corepack pnpm lint` succeeded with zero warnings; `corepack pnpm test` passed two files/four tests (NASA helper and route-manifest contracts); and `corepack pnpm build` succeeded (strict web/API typecheck, Vite production build and API compile; 2,180 modules transformed). The UI controls and Cesium rendering had not had a browser/mobile end-to-end or visual test. A clean dependency install from an empty cache had not been tested.
 
-## Boundaries and open work
+## Historical boundary note — before Phase 1/2 follow-up
 
-This is not production-ready and must not receive sensitive operational data. It has no production login/MFA, organization/tenant isolation, PostgreSQL/PostGIS persistence, connected camera gateway, enrolled Android device, live device/drone telemetry, event history store, evidence storage, reports/export, permission-aware AI, security scanning or verified backup/restore. Other satellite catalog/search adapters, terrain/building/weather/geocoding providers, production map settings and native Android/desktop packages are not implemented. Most module routes are honest status workspaces rather than complete products. The demo operator badge is not authentication and simulated fixtures never establish a connected sensor.
+This limitation paragraph describes the 2026-11-19 foundation checkpoint and is superseded by the implementation progress below. The application remains a development/demo build, not a production system for sensitive operational data. At that earlier checkpoint it had no login/MFA, organization/tenant isolation, PostgreSQL/PostGIS persistence, connected camera gateway, enrolled Android device, live device/drone telemetry, event history store, evidence storage, reports/export, permission-aware AI, security scanning or verified backup/restore. Other satellite catalog/search adapters, terrain/building/weather/geocoding providers, production map settings and native Android/desktop packages were not implemented. Module routes were honest status workspaces rather than complete products. The demo operator badge was not authentication and simulated fixtures never established a connected sensor.
 
-See `TODO.md` for the complete acceptance clauses and phased delivery sequence, `plan.md` for the approved detailed specification, `ARCHITECTURE.md` for the current trust boundaries, and `SECURITY.md` before connecting any service.
+See `TODO.md` for the complete acceptance clauses and phased delivery sequence, `plan.md` for the approved detailed specification, `ARCHITECTURE.md` for current trust boundaries, and `SECURITY.md` before connecting any service.
 
 ## Resume commands
 
@@ -21,9 +21,31 @@ cd /home/ubuntu/godseye
 corepack pnpm install
 corepack pnpm dev
 corepack pnpm typecheck
-corepack pnpm test
 corepack pnpm lint
+corepack pnpm test
 corepack pnpm build
 ```
 
 Vite uses the configured Web Preview port 3000 and proxies `/api` to NestJS on 3001. Demo mode uses no integration credentials. Record new command evidence after a change; do not promote unresolved outcomes in `TODO.md` to complete without evidence.
+
+## 2026-11-20 — Phase 1/2 implementation follow-up
+
+### Phase 1: Supabase identity and PostGIS
+
+The existing React/Vite/Cesium web app and NestJS API were preserved. Three additive migrations are present locally and recorded in the connected Supabase project: `20261119123539_phase1_identity_spatial`, `20261120093143_saved_location_geojson_read`, and `20261120093921_definer_trigger_rpc_hardening`. They establish six RLS-enabled tables (`organizations`, `user_profiles`, `organization_memberships`, `organization_invitations`, `locations`, `audit_logs`), PostGIS point/polygon validation and a GiST index, Auth profile synchronization, first-organization administrator bootstrap, admin/operator membership and hashed verified-email invitations, database audit triggers, and a bounded authenticated GeoJSON read RPC. Trigger/event-trigger direct API execution privileges were revoked; the saved-location list remains invoker-rights and caller-RLS-scoped.
+
+The API session endpoint reported `configured: true` and no user signed in. Readiness reported `ready` in `demo` mode, database `connected`, and object storage `awaiting configuration`. A valid-UUID anonymous saved-location read returned HTTP 401. No test users, test emails, or business data rows were created. Therefore signed-in account lifecycle, cross-organization denial and privileged-user acceptance remain untested; Phase 1 is not marked complete.
+
+### Phase 2: geographic search, map layers and saved locations
+
+The live API returned five Photon results for a non-confidential `Paris` request, with OpenStreetMap attribution. The server-side adapter validates query length, deduplicates/caches for five minutes (bounded to 200 entries), spaces provider requests, returns at most five normalized results and converts upstream failures into a generic useful error. Coordinates are parsed locally. The header persistently discloses that submitted place text goes to Photon/OpenStreetMap and coordinates remain local.
+
+The real `/api/v1/globe/layers` endpoint returned the validated HTTPS default OSM tile base; the browser requests visible-view tiles only, keeps visible attribution and links the OSM usage policy. Supabase-backed organization locations are returned as GeoJSON through the authenticated invoker RPC and rendered with attributed selection details; map data query caches are scoped to the current user and removed on sign-out. NASA GIBS comparisons request two dated MODIS Terra scenes; the earlier 2026-11-19 server check is a single dated sample-tile probe, not visual verification of the comparison or every scene. No historical scene is labelled live.
+
+Cesium uses request-render mode, no continuous animation timer, lower mobile resolution/render cost, and correct OSM-above-imagery layer ordering. Terrain/elevation and 3D buildings stay unavailable with an explicit Cesium ion configuration reason. No visual browser, Android-device or performance run was performed, and no two-date map-view render was visually inspected. Phase 2 remains open pending those acceptance checks and configured terrain/building providers.
+
+### Final validation — 20 November 2026
+
+After the Cesium effect dependency fix, the full final sequence passed in one terminal session: `corepack pnpm typecheck`; `corepack pnpm lint` with zero warnings; `corepack pnpm test` (4 files, 9 tests); and `corepack pnpm build` (Vite production bundle and API TypeScript compile). The live API smoke results and remaining Supabase advisor findings are recorded in `PHASE2_PROVIDER_VALIDATION.md` and `SECURITY.md`.
+
+The Supabase advisor reports five generic warnings for authenticated-only `SECURITY DEFINER` functions used by organization bootstrap, verified invitation redemption and RLS helper predicates; it no longer reports anon-executable trigger routines. The functions remain restricted from `anon`; this is a reviewed limitation, not a clean security-scan claim. No production deployment, MFA, object storage, camera/device integrations, native apps, backup/restore or release is claimed.

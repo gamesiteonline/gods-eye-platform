@@ -3,7 +3,7 @@
 **Product:** GOD'S EYE — Global Intelligence Platform<br>
 **Tagline:** SEE THE WORLD. UNDERSTAND EVERYTHING.<br>
 **Developer credit:** FAHAD MOHAMED<br>
-**Specification status:** Pre-development; no product implementation is included in this document.<br>
+**Specification status:** Approved implementation plan; initial foundation delivered; user-approved Phase 1 and Phase 2 work in progress.<br>
 **Reference date for provider facts and quoted plan prices:** 19 November 2026. Recheck prices, quotas, licensing and API availability before enabling any provider or procurement.
 
 ## 1. Product scope and non-negotiable behavior
@@ -16,15 +16,25 @@ The application must run in a visibly labelled `DEMO MODE` without external serv
 
 This is a complete multi-release engineering scope, not a claim that all provider integrations, native builds and production security assurances can be completed in one session. The roadmap keeps every requested module. Release notes must state what actually works, what is demo-only, what requires credentials or authorized hardware, what is not yet implemented, and what has passed tests. Do not call an unimplemented adapter a completed integration.
 
+### 1.1 User-approved immediate implementation scope
+
+Continue the existing project in place. Do not reinitialize it, replace its pnpm/React/Vite/Cesium/NestJS architecture, remove the verified demo or NASA GIBS sample check, or redesign the current visual system unnecessarily. The current project already has an interactive Cesium globe, fictional DEMO MODE records, a NestJS API, route manifest, strict TypeScript/lint/test/build checks, and a verified first checkpoint. This request adds work; it does not supersede the remaining product scope.
+
+**User Phase 1 — Database and authentication:** use PostgreSQL with PostGIS and committed migrations; implement Supabase Auth or another properly documented provider; create administrator and operator roles; enforce organization-level data separation; implement audit logging and secure user management; keep DEMO MODE available. The selected existing `gods-eye` Supabase project is healthy and its public schema and migration history were empty at inspection. There are no Auth users yet. PostGIS is available but is not installed. Its configured URL matches the project; the supplied API key is publishable-format. Never print it, commit it, or expose it in frontend code. Use only additive, tenant-safe migrations. The first authenticated person may create a new organization and become its administrator; that operation cannot grant access to an existing organization. Organization membership and every later role change/invitation are server/database-authorized.
+
+**User Phase 2 — Global Intelligence:** improve the existing Cesium globe; add user-submitted geographic search through a real geocoder; add an attributed road-map layer; improve map selection and real location detail/save flows; compare dated NASA GIBS imagery; retain configurable imagery/application layers; and optimize the existing responsive web map for desktop and Android-sized/touch viewports. Terrain elevation and 3D buildings use optional Cesium ion content, which requires an operator-configured token. None is configured now, so these controls must stay visibly `awaiting configuration` until an approved provider credential is available. No key or token is embedded in source/browser output. Only tested and configured layers are described as available.
+
+**Provider decisions and limits:** choose the Photon geocoder adapter, configurable so the service can be switched or self-hosted. The public Photon demo server permits reasonable project use but offers no availability guarantee and may throttle or ban excessive traffic; cache results, send only a submitted user query, use a conservative server-wide one-request-per-second cap, and disclose that the query goes to an external OSM-derived provider. Do not use Nominatim's public server for this generic map-search integration: its current policy contains extra restrictions for geocoding integrated through vibe-coding platforms. The road layer may use the standard OSM raster endpoint only for interactive viewport tiles; show visible OpenStreetMap attribution, preserve the browser Referer/cache behavior, and never prefetch, bulk-download, or package tiles. Photon and OSM provider sources and constraints are recorded in §13 [13]–[17].
+
 ## 2. System architecture and trust boundaries
 
 ### 2.1 Runtime components
 
-The initial repository is empty except for its Git metadata. Use a pnpm TypeScript monorepo. The primary runtime is:
+The existing repository is a pnpm TypeScript monorepo. Continue it in place; do not initialize a replacement or discard the current shell, route manifest, Cesium view, provider check or fictional demo. The current product entry points are `apps/web` (React/Vite/Cesium) and `apps/api` (NestJS); the primary runtime is:
 
 1. `apps/web` serves the React/Vite operator UI. It calls versioned relative `/api/v1/...` HTTP endpoints and a same-origin WebSocket endpoint. It contains no camera credentials, database credentials, provider client secrets, storage secrets, or elevated auth keys.
 2. `apps/api` is a NestJS service. It validates every request, authenticates the session or device credential, derives the organization and roles from trusted server context, authorizes each resource operation, writes audit records, and brokers calls to configured providers. Browser-supplied `userId`, `organizationId`, role, device identity, or permissions are never trusted as authority.
-3. PostgreSQL with PostGIS is the system of record. It is a separately configured service, started locally through Docker Compose or supplied through a deployment-controlled secret. The managed Webdev database is not PostgreSQL/PostGIS and is intentionally not substituted. Until a valid database connection exists, connected-mode operations report the missing dependency; DEMO MODE is separate and clearly marked.
+3. PostgreSQL with PostGIS is the system of record through the existing external Supabase project `gods-eye`; do not substitute the managed Webdev MySQL database. Keep SQL migrations in the repository and apply them through the Supabase migration workflow. The currently inspected project has no public tables or migration history and PostGIS is not installed. Use Supabase Auth and the caller's validated JWT with the publishable project key so RLS applies; never use an elevated service-role key for ordinary application requests. Until schema, RLS and connection checks pass, connected-mode operations report the missing dependency; DEMO MODE is separate and clearly marked.
 4. An S3-compatible object store holds evidence and report files. Database rows hold metadata, ownership, retention and object references, not large binary blobs. Camera recordings require a separately configured, authorized recording store and retention policy.
 5. `services/video-gateway` later brokers configured RTSP/ONVIF inputs through MediaMTX or a compatible gateway. The browser receives only an authorized short-lived playback URL/token; it never receives RTSP URLs or camera passwords.
 6. `services/telemetry` accepts authenticated, enrolled device/vehicle/drone messages, validates payloads and timestamps, rejects replay/duplicate messages, persists telemetry, evaluates geofences, and emits events.
@@ -75,7 +85,7 @@ CHANGELOG.md
 TODO.md                          Created and acceptance clauses entered only after plan approval
 ```
 
-Physical package boundaries may adapt to framework build needs but the responsibilities above remain separate. `apps/android` and `apps/desktop` are implementation phases, not claims that native builds already exist.
+Physical package boundaries may adapt to framework build needs but the responsibilities above remain separate. The existing project's actual folders take precedence: keep `apps/web`, `apps/api`, existing root tests and public routes, and add only phase-relevant modules plus checked-in Supabase migrations. `apps/android` and `apps/desktop` are later implementation phases, not claims that native builds already exist.
 
 ### 2.3 Service responsibilities and event contract
 
@@ -111,11 +121,11 @@ Production deployment has a TLS reverse proxy, static/UI service, API service, P
 
 - Core: `NODE_ENV`, `PORT`, `WEB_ORIGIN`, `API_BASE_PATH`, `APP_MODE=demo|connected`, `LOG_LEVEL`, `DEFAULT_TIMEZONE`.
 - Database/cache: `DATABASE_URL` (server secret), `REDIS_URL` (optional server secret), `DB_POOL_MAX`, `DB_SSL_MODE`.
-- Authentication: `AUTH_ISSUER_URL`, `AUTH_CLIENT_ID`, `AUTH_CLIENT_SECRET` (secret), `AUTH_AUDIENCE`, `SESSION_SECRET` (secret), provider-specific Supabase/OIDC URL and client settings, `SUPABASE_SERVICE_ROLE_KEY` (server-only secret when used), MFA policy settings.
+- Authentication: existing `SUPABASE_URL` and `SUPABASE_KEY` (publishable project key; keep server-side in this implementation), Supabase Auth sessions, MFA policy settings. Do not introduce or expose a service-role key for ordinary Auth, tenant queries or location CRUD. Any later privileged administrative credential is separately scoped and must remain server-only.
 - Object storage: `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (server secrets), `S3_FORCE_PATH_STYLE`, `EVIDENCE_MAX_BYTES`.
-- Cesium: `CESIUM_ION_TOKEN` is server-held when ion REST is needed; a deliberately restricted, browser-safe `VITE_CESIUM_ION_TOKEN` may be used only for client-side ion asset requests. It must never grant account administration or unrestricted uploads. Document quota and terms.
+- Cesium: terrain/buildings from Cesium ion are `awaiting configuration` until an operator supplies an approved provider configuration. Do not embed an API credential/token in frontend source or build output. The current application must not claim ion terrain/buildings work without a real configured-provider test.
 - Imagery: `NASA_GIBS_BASE_URL` (public endpoint configuration), `CDSE_BASE_URL`, `CDSE_CLIENT_ID`, `CDSE_CLIENT_SECRET` (provider credentials where the chosen API requires OAuth), `SENTINELHUB_CLIENT_ID`, `SENTINELHUB_CLIENT_SECRET`, `USGS_STAC_BASE_URL`, `IMAGERY_DOWNLOAD_MAX_BYTES`, `IMAGERY_CACHE_TTL_SECONDS`.
-- Search/weather: `GEOCODER_PROVIDER`, `GEOCODER_BASE_URL`, provider credentials where required, `WEATHER_PROVIDER`, `WEATHER_API_KEY` (optional secret).
+- Search/weather: `GEOCODER_PROVIDER=photon`, `GEOCODER_BASE_URL` (server-side and switchable), bounded result/cache/rate settings, provider credentials where required, `WEATHER_PROVIDER`, `WEATHER_API_KEY` (optional secret); `OSM_TILE_BASE_URL` selects an attributed, user-visible-only road-map tile source.
 - Video/device/drone: `MEDIAMTX_API_URL`, `MEDIAMTX_API_USER`, `MEDIAMTX_API_PASSWORD`, `CAMERA_SECRET_ENCRYPTION_KEY` (secret), `DEVICE_ENROLLMENT_SIGNING_KEY` (secret), `TELEMETRY_INGEST_AUDIENCE`, `MAVLINK_ADAPTER_URL`, source-specific auth material.
 - AI/notifications: `AI_PROVIDER`, `AI_API_KEY` (optional secret), `AI_MODEL`, `EMAIL_PROVIDER`, SMTP/provider secrets, `NOTIFICATION_FROM_ADDRESS`.
 - Retention/ops: `LOCATION_RETENTION_DAYS`, `CAMERA_EVENT_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `EVIDENCE_RETENTION_DAYS`, `BACKUP_S3_BUCKET`, backup encryption/credential settings, `RATE_LIMIT_*`.
@@ -148,7 +158,9 @@ Use provider adapters so a deployment can choose: (a) public NASA GIBS map visua
 
 ### 4.3 Other external integrations and truthful status
 
-- **Geocoding:** adapter interface accepts place/address and coordinate queries, returns provider, result label, coordinates, confidence/precision and attribution. Respect the chosen service's attribution, query volume, caching and acceptable-use rules; do not use a public demo endpoint at production scale.
+- **Geocoding:** server-side Photon adapter accepts only a submitted place/address query (coordinate parsing stays local), bounds results, times out safely, normalizes provider label/coordinates/precision/attribution and returns safe error states. Cache identical results and conservatively cap public-demo requests to one request per second across the application. Show that search terms are sent to Photon/OpenStreetMap; never send private/confidential data, perform bulk search or claim a production SLA. The base URL must be switchable without a frontend edit so an operator can use a contracted/self-hosted endpoint. Do not use the public Nominatim service for this generic Webdev map-search product; see the published Nominatim use restriction in [15]. [13] [15]
+- **OpenStreetMap road layer:** use the documented HTTPS raster tile endpoint only for tiles needed by the user's current view. Keep visible `© OpenStreetMap contributors` attribution and valid Referer/cache handling; do not add offline/prefetch/download behavior or package map tiles. Provider URL remains configurable and the layer status reflects availability. [14]
+- **Terrain/buildings:** Cesium World Terrain and Cesium OSM Buildings are real, optional ion-hosted 3D content. They require an operator-owned account/token; none is configured at present. Keep their controls disabled with an explicit configuration message until a safe credential/provider path is provisioned and smoke-tested. Never simulate relief/buildings or embed credentials. [16] [17]
 - **Cameras:** administrator registers supported endpoint and facility/position, stores credentials encrypted server-side, runs a connection test, and sees `awaiting configuration`, `connected`, `authentication failed`, `disconnected`, or `error`. RTSP/ONVIF credentials are never returned to clients. MediaMTX stream paths are ACL-protected. Test camera fixtures are labeled simulator; simulated feed is not a working camera integration.
 - **Devices:** one-time enrollment token, device certificate or secure OIDC/device credential; signed messages include device ID, sequence/idempotency key, timestamp, coordinates, accuracy and only explicitly permitted sensor fields. Revocation blocks future updates. Android location sharing has visible foreground disclosure and runtime permission; pause stops sharing promptly and queued messages are encrypted and bounded.
 - **Drone:** read-only telemetry adapter first (manufacturer API or authorized MAVLink bridge); no universal remote flight-control surface. Bind source/operator/aircraft authorization, geofence and timestamp metadata; reject unapproved aircraft identifiers.
@@ -233,15 +245,15 @@ These are behavior criteria, not promises that provider credentials or hardware 
 ### M01 — Global Intelligence / 3D Earth
 
 - Globe renders in a supported desktop browser and mobile browser, responds to rotate/tilt/zoom and can move to global, region, city and facility camera presets.
-- Search accepts place/address and latitude/longitude, displays selected coordinates, handles zero results and provider errors, and avoids invented results.
-- Layer panel can toggle imagery/terrain/buildings and application layers (roads, cameras, devices, vehicles, drones, incidents, geofences, weather, historical observations) when configured; selected marker opens a detail panel.
+- Search accepts a submitted place/address through the real server-side geocoder and parses latitude/longitude locally; it displays coordinates, handles zero results and provider failures, identifies that search is sent to Photon/OpenStreetMap, and never invents a result or offers public-provider autocomplete.
+- Layer panel can toggle NASA GIBS imagery, the attributed OSM road-map and application layers (cameras, devices, vehicles, drones, incidents, geofences, weather, historical observations) when configured. Terrain/buildings remain honestly disabled until their ion provider is configured. Selected records open a detail panel.
 - Distance/area measurement and geofence/history overlays have observable functional results.
-- Imagery source/date/attribution and source mode are visible. Historical data is never marked live; unavailable street-level/detail data is identified.
-- Test: component tests for state/layers; browser interaction test for rotate/search/select/toggle/measurement; provider-adapter contract tests and a real-provider smoke test only after credentialed setup.
+- Imagery source/date/attribution and source mode are visible. Users can select and compare two historical NASA GIBS dates; historical data is never marked live and unavailable street-level/detail data is identified.
+- Test: component tests for state/layers; browser interaction test for rotate/search/select/toggle/measurement/date-comparison; Photon contract and one low-rate real search smoke test; OSM tile/attribution check; terrain/building provider tests only after an operator configures a token.
 
 ### M02 — Location Intelligence
 
-- Authorized operator can search and save a named location with description and supported point/polygon, view coordinates, associated permitted assets/cameras and related events, and edit/archive with permission.
+- Authenticated operator can search and save a named location with description and supported point/polygon in the organization-scoped PostGIS backend, view coordinates and associated permitted assets/cameras/related events, and edit/archive with permission. Search coordinates originate from the selected provider result or a user click; demo records remain separate.
 - Spatial radius/intersection query returns correct fixtures using PostGIS; unauthorized organization cannot read location.
 - Test: PostGIS integration tests for point/area/distance and tenant scope; API/UI test for search/save/detail/permission denial.
 
@@ -323,108 +335,57 @@ Use Vitest or Jest for TypeScript unit tests, Supertest for NestJS API tests, Te
 
 Required test groups: shared-schema validation; RBAC/resource authorization; tenant isolation/RLS under pooled transactions; PostGIS spatial/geofence edge cases; telemetry signature/replay/idempotency; integration status and credential redaction; file upload/storage/report authorization; report exports; WebSocket tenant rooms/reconnect; AI retrieval scoping; browser navigation/loading/empty/error/access-denied; consent/pause/revoke; production build and secret/dependency scans; backup and restore. A test outcome is documented with exact command, date, result and any blocked dependency in `DEVELOPMENT_PROGRESS.md`; do not claim a test ran if it did not.
 
-## 11. Phase-by-phase development roadmap
+## 11. User-approved phased development roadmap
 
-Each phase is independently reviewable and must leave the application in a buildable state. The phase list is not a reduction of the product modules; later phases retain unfinished criteria explicitly.
+Each phase is independently reviewable and must leave the existing application buildable. The implementation follows the user's explicit eight-phase order. Module criteria in §9 retain detailed acceptance tests; a future phase does not excuse dropping a requirement.
 
-### Phase 0 — Foundation, repository and run instructions
+### Phase 0 — Existing foundation (delivered)
 
-**Features:** workspace structure, pinned package manager, TypeScript/lint/format/test/build scripts, diagnostics, environment validation, route manifest, initial brand shell, DEMO MODE convention, progress/changelog/README, architecture/security boundaries.<br>
-**Files/services:** root `package.json`, `pnpm-workspace.yaml`, `tsconfig`, `eslint`/formatter config, `.env.example`, `public/manus-routes.json`, `apps/web`, `apps/api` health skeleton, `docs/`, root progress/changelog/README. No production data service required.<br>
-**Dependencies:** initialized managed Webdev resource; Node/pnpm; TypeScript diagnostics.<br>
-**Completion criteria:** clean install; type/lint/test/build commands exist and work; server listens on configured `PORT`; health responds; `/manus-routes.json` is valid and matches actual route source; demo/no-credential state is explicit; no secrets committed.<br>
-**Tests:** install/lockfile reproducibility, typecheck/lint/unit smoke, health and route-manifest HTTP check, secret scan.<br>
-**Known limitations:** no operational product modules, provider credentials, database or native artifacts yet; do not call it a release candidate.
+**Features:** retain the current React/Vite/Cesium web app, NestJS API, dated NASA GIBS sample imagery and health check, fictional DEMO MODE records, route manifest, strict checks and original brand shell.<br>
+**Completion evidence:** foundation checkpoint `86cc3b0`; recorded typecheck, lint, unit test, production build and live preview smoke results in `DEVELOPMENT_PROGRESS.md`.<br>
+**Limitations:** this foundation is not production authentication, PostGIS persistence, native delivery or a live sensor network.
 
-### Phase 1 — Brand, responsive command shell and demo records
+### Phase 1 — Database and authentication
 
-**Features:** original eye identity/favicon; splash/login presentation without fake secure auth; responsive desktop/mobile command layout, navigation, top search/status, collapsible context panels, loading/empty/error/permission states, fictional demo source labels.<br>
-**Files/services:** `apps/web/src/app`, routes/pages, design tokens, `packages/ui`, static brand files, demo fixture module.<br>
-**Dependencies:** Phase 0.<br>
-**Completion criteria:** every listed route is navigable or explicitly marked planned/disabled; primary visible actions do something or explain configuration/permission requirement; no demo counters imply live connectivity.<br>
-**Tests:** router/keyboard/accessibility/component tests; viewport smoke tests for desktop and mobile.<br>
-**Known limitations:** authentication UI is not production identity; no protected production records.
+**Features:** PostgreSQL/PostGIS migrations; Supabase Auth session flows; administrator/operator roles; organization and membership model; database-enforced row-level isolation; audit logging; safe organization and user management; preserve DEMO MODE. First signup can bootstrap only its own new organization and become its admin. Existing-organization membership is granted only by that organization's authorized administrator. With no service-role key or email provider, admins can create organization-scoped, single-use invitation links that are redeemed by authenticated, email-verified users; do not claim that invitation emails are sent.
+**Files/services:** additive `supabase/migrations`; `apps/api/src` auth/session, organizations, authorization, audit and health modules; `apps/web/src` login/signup/recovery, organization switch and user-management flows; `.env.example`; security/schema/API documentation and focused tests. Preserve existing routes and DEMO MODE.
+**Dependencies:** the already-selected Supabase project; PostGIS enablement; `SUPABASE_URL` plus publishable `SUPABASE_KEY` available to the server runtime. No service-role key is required or permitted for routine requests. Auth-sensitive cookies must follow the embedded Preview's secure SameSite/HTTPS requirements.
+**Completion criteria:** migrations apply to the inspected empty schema; sign-up, sign-in, refresh/session verification and sign-out work against Supabase Auth; server authorization derives the user and organization from validated session claims; admin/operator actions pass role checks; two-organization reads/writes are isolated by RLS; important changes create immutable audit records; invite tokens are hashed, one-use, organization-bound and role-bounded; demo mode continues with credentials unset; no secret appears in web bundle, API response or logs.
+**Tests:** migration/application smoke; auth service and cookie tests; RLS negative tests under two distinct authenticated users/organizations; attempted forged organization/role IDs; admin/operator permission matrix; invitation expiry/replay; audit insert/read immutability; demo-mode no-credential test; typecheck/lint/unit/build and HTTP health checks.
+**Known limitations:** production MFA policy must be configured for privileged roles; outbound invitation email and production identity recovery require an approved provider configuration. The application never elevates a normal user query with service-role access.
 
-### Phase 2 — Cesium globe, map engine and geographic exploration (M01/M02 foundation)
+### Phase 2 — Global Intelligence
 
-**Features:** interactive globe, camera presets, coordinates, place/address/coordinate search adapter, layer model, marker details, distance/area tool, optional terrain/buildings, imagery attribution/time/source drawer, geofence/historical layer slots and graphics settings. Start with provider adapters and honest fallback.<br>
-**Files/services:** `packages/map-engine`, web globe/search/layer components, API `/globe` and `/locations` contracts, imagery/provider metadata types.<br>
-**Dependencies:** Phase 1; public map provider terms/attribution review; Cesium client token only if required and restricted.<br>
-**Completion criteria:** M01's local UI criteria and M02 saved-location workflow function; map survives provider failure with an explanatory error; dated imagery always shows source metadata.<br>
-**Tests:** globe interactions, provider/layer toggles, coordinate parsing, keyboard search, measurement; tagged provider smoke test if configured.<br>
-**Known limitations:** high-resolution/street-level image and 3D building/terrain coverage varies; commercial ion imagery/quota may require a separate approved account; no imagery source is described as live.
+**Features:** improve, do not replace, the existing Cesium globe; user-submitted geocoding through Photon; local coordinate search; attributed OpenStreetMap road tiles; selection/detail panels; authenticated PostGIS-backed saved locations; two-date NASA GIBS historical imagery comparison; configurable imagery and application layers; performance and responsive/touch improvements for desktop and Android-sized views. Provide honest configuration states for terrain/elevation and ion-hosted 3D buildings until the operator supplies an approved credential/provider path.
+**Files/services:** existing `apps/web/src/components/GlobeView.tsx`, `GlobalPage.tsx` and map styles; bounded NestJS search/location endpoints and Photon adapter; organization-scoped `locations` migration/RLS; provider and map tests; documentation of attribution/privacy/limitations.
+**Dependencies:** Phase 1 authentication and PostGIS for persisted locations. Photon public demo is used only for low-volume submitted searches, with one-request-per-second server-side cap, cache, timeout and explicit external-provider disclosure. OSM tile layer is viewport-only and visibly attributed. NASA GIBS remains the tested dated imagery source. Terrain/buildings require a separately configured Cesium ion account/token; none is currently available.
+**Completion criteria:** real place/address search returns provider-attributed results or honest no-match/error; coordinate search works without external geocoding; configured OSM road imagery renders with attribution and correct browser Referer/cache behavior; selected location displays its actual coordinates/source and can be saved/read only in its organization; two distinct GIBS dates compare without live claims; layer controls reflect actual availability; mobile/touch layouts remain operable and map rendering avoids unnecessary continuous redraw. Terrain/building availability remains an explicit blocker until credentials exist.
+**Tests:** provider adapter fixtures and one low-rate Photon live smoke query; cache/rate limit/provider timeout tests; OSM single-tile and attribution test; PostGIS point/radius and cross-tenant RLS tests; GIBS date/comparison coverage tests; Cesium layer selection/browser interaction tests; desktop/mobile viewport and reduced-render-loop tests; clean typecheck/lint/test/build and preview HTTP smoke.
+**Known limitations:** Photon public service has no SLA and must be replaced/self-hosted or contracted before scale. OSM tiles are not bulk, offline or packaged. Cesium ion terrain/buildings remain unavailable until configured. Historical NASA GIBS scenes are not live video; imagery resolution and time coverage vary by product.
 
-### Phase 3 — PostgreSQL/PostGIS, API contracts, identity and tenancy
+### Phase 3 — Satellite Intelligence
 
-**Features:** NestJS modules, OpenAPI, health, migrations, normalized schema, audit, provider configuration status, user/org/role/permission model, OIDC/Supabase adapter boundary, MFA/session controls, organization authorization/RLS, PostgreSQL Compose setup.<br>
-**Files/services:** `apps/api/src/{auth,organizations,authorization,audit,health}`, `packages/shared-types`, `packages/validation`, `database/migrations`, Compose services, auth/deployment docs.<br>
-**Dependencies:** Phase 0 and schemas from Phases 1–2; PostGIS-capable external database; identity provider configuration to verify real login.<br>
-**Completion criteria:** migrations start from empty PostGIS; seeded demo tenant is fictional; authenticated organization context is server-derived; denied role and cross-org requests return appropriate non-leaking errors; Swagger matches implemented routes.<br>
-**Tests:** two-tenant RLS/authorization suite, pooled-connection tenant reset, MFA flow when provider configured, migration up/down or documented forward-only rollback strategy, secret redaction.<br>
-**Known limitations:** production authentication remains provider-gated until credentials and MFA policy are provisioned; no managed PostgreSQL is included by the Webdev project.
+Implement real catalogue searches and area selection across NASA GIBS, Copernicus Data Space and USGS Landsat; support time intervals and historical searches; display provider-supplied acquisition dates, coverage and resolution; compare dated records; enable downloads only when provider terms, authentication and size limits permit. Test each adapter against recorded schemas and live endpoints only when configured. Do not invent metadata or imply real-time imagery.
 
-### Phase 4 — Locations, assets, telemetry, PostGIS geofences and events (M02/M05/M06/M10)
+### Phase 4 — Camera Network
 
-**Features:** location CRUD/search/history; explicit asset/device enrollment/revocation; authenticated telemetry endpoint and history; battery/signal if reported; geofence create/assign/evaluate/alert; normalized event rules, websocket notifications and acknowledgment.<br>
-**Files/services:** API `locations/assets/devices/telemetry/geofences/events/notifications`; `services/telemetry`, `services/event-engine`; database migration for telemetry/event/notification indexes; web location/device/event/notification routes.<br>
-**Dependencies:** Phase 3 database, auth/tenant contracts and Phase 2 map.<br>
-**Completion criteria:** M02, M05 server-side and M06 geofence criteria, M10 history/ack criteria pass with authorized test devices; simulated telemetry remains visibly simulated.<br>
-**Tests:** signed token/device authentication, replay/idempotency, PostGIS enter/exit and border cases, hysteresis/cooldown, tenant websocket rooms, revocation and permission denial.<br>
-**Known limitations:** real Android background telemetry waits for Phase 8; no device is monitored until an authorized owner enrolls it.
+Implement authorized camera registration/configuration/management and health; integrate MediaMTX; support RTSP/ONVIF only where compatible and authorized; test connections; provide WebRTC/HLS playback through scoped sessions; keep simulated cameras clearly labelled. Test with owned/authorized fixtures; never return raw camera credentials or accept arbitrary untrusted stream URLs.
 
-### Phase 5 — Incident operations, evidence, analysis and reports (M07/M09/M11)
+### Phase 5 — Device and Drone Intelligence
 
-**Features:** incident lifecycle/assignment/comments/timeline; private evidence upload/hash/access audit; geographic/timeline views and relationship records; deterministic duplicate/correlation suggestions with provenance; CSV/PDF report generation.<br>
-**Files/services:** API `incidents/evidence/intelligence/reports`; storage adapter; report worker/templates; web incident/analysis/report routes; schema for assignments/comments/timeline/relationships/files.<br>
-**Dependencies:** Phases 2–4; configured object storage for connected evidence/report files.<br>
-**Completion criteria:** M07, M09 and M11 pass against real application records; all generated references resolve to authorized records; unauthorized evidence cannot be read/downloaded.<br>
-**Tests:** state transition matrix, upload types/limits/hash, private signed URL expiry, relationship permission, duplicate fixture determinism, CSV formula injection, PDF content/audit.<br>
-**Known limitations:** evidence object storage requires configured S3-compatible provider; analytical suggestions do not equal verified conclusions.
+Implement authorized device enrollment, Android GPS companion, explicit OS location permission and consent, visible sharing state, secure telemetry transport/history, pause/revoke, offline-safe sync and PostGIS geofencing; add only authorized read-only drone telemetry adapters. Test permission denial/revocation, replay/duplicate handling, tenant isolation and authorized device/drone fixtures. No covert tracking or unapproved flight control.
 
-### Phase 6 — Authorized camera management and stream gateway (M04)
+### Phase 6 — Intelligence Engine
 
-**Features:** camera CRUD/group/facility map and health; encrypted credentials; authorized connection test; MediaMTX adapter; scoped WebRTC playback and HLS fallback where supported; single/multi-view, camera events and retention; clearly marked simulator.<br>
-**Files/services:** `services/video-gateway`, MediaMTX Compose profile, API `cameras/camera-streams`, web camera list/viewer/multi-view, camera guide and secret handling.<br>
-**Dependencies:** Phase 3 auth/secret management, Phase 2 map, external MediaMTX, user-authorized camera/RTSP network endpoint, TLS/object retention choices.<br>
-**Completion criteria:** M04 real-camera test passes with an authorized fixture; credentials never leave server; simulator remains distinguishable; denied/expired playback tokens fail.<br>
-**Tests:** owned RTSP/ONVIF fixture, protocol test, network/SSRF/secret redaction, reconnect/offline health, per-camera RBAC, WebRTC/HLS player compatibility.<br>
-**Known limitations:** unsupported vendor codecs/proprietary features/recording formats are provider-specific; recording is not assumed until storage/retention tested.
+Implement incident management, live event processing, notifications and geographic correlation. Add an assistant restricted to records authorized for the current user; responses cite source records and distinguish verified data from analytical suggestions. Test cross-organization query denial, source citations, deterministic event correlations, prompt-injection handling, notification authorization and human confirmation for consequential actions.
 
-### Phase 7 — Satellite catalogue and imagery integrations (M03)
+### Phase 7 — Reporting and Administration
 
-**Features:** GIBS timed-layer visualization; CDSE STAC/catalogue and Sentinel processing adapter; USGS Landsat STAC search and bounded COG metadata/access; attribution/terms, acquisition time/coverage/resolution, history comparison, connection/status and export-policy controls.<br>
-**Files/services:** `apps/api/src/integrations/imagery/{gibs,cdse,usgs}`, provider env validation, web satellite explorer, migrations for provider integration and imagery records, satellite integration guide.<br>
-**Dependencies:** Phase 2 map; Phase 3 provider-secret management; optional account registration and quotas; licensing and data terms confirmed by operator.<br>
-**Completion criteria:** M03 metadata/status/search pass per configured provider; successful real adapter requests are recorded as test evidence; missing credentials show awaiting configuration; provider failures never become invented imagery.<br>
-**Tests:** response fixtures per provider, time/coverage/product parsing, credential redaction, licensing export rule, request/download bounds; real smoke requests only after setup.<br>
-**Known limitations:** archival acquisition latency, cloud cover, revisits, spatial resolution and available products vary; no real-time satellite imagery feed is provided by these archive/catalogue choices.
+Implement authorized PDF/CSV reports, dashboards/statistics, user/permission management, integration configuration, backup/restore and audit viewing. Test report field authorization and CSV formula handling; test backup restoration in an isolated target and verify content hashes/application queries. Preserve the stricter Phase 1 tenant and credential rules.
 
-### Phase 8 — Capacitor Android authorized enrollment and telemetry; drone telemetry (M05/M06)
+### Phase 8 — Platform Delivery
 
-**Features:** Android authentication, explicit consent/permissions, visible foreground sharing indicator, pause/revoke, encrypted bounded offline queue, retry/backoff and battery-aware location sampling; drone/operator registration, authorized read-only MAVLink/manufacturer adapter, flight records and map.<br>
-**Files/services:** `apps/android`, native permission adapters, API device enrollment/drone modules, `services/telemetry`, Android build guide, MAVLink adapter and operational docs.<br>
-**Dependencies:** Phase 3 auth/device credentials; Phase 4 telemetry; Android SDK/build environment; explicitly authorized test device/drone or simulation labelled as such.<br>
-**Completion criteria:** M05 native sharing criteria and M06 drone criteria pass on supported Android target/authorized telemetry fixture; revoked/paused device cannot send accepted positions.<br>
-**Tests:** permission grant/deny/revoke, background/foreground behavior per Android policy, offline/reconnect/replay, battery sampling sanity, aircraft authorization, telemetry protocol validation and APK smoke install.<br>
-**Known limitations:** OS/vendor background-execution constraints vary; no universal remote flight control; no real drone integration claim without an approved tested source.
-
-### Phase 9 — Permission-aware AI, notifications, admin and operations (M08/M10/M12)
-
-**Features:** rule-based assistant and optional LLM adapter; cited query results; explicit confirmation for consequential actions; user/role/org/admin pages; integration status; audit filters; retention controls; storage/backup monitoring and tested restore.<br>
-**Files/services:** API intelligence/administration/backup modules; LLM provider adapter; AI prompt/tool policy; admin/settings UI; backup worker/runbook; security, administrator and user docs.<br>
-**Dependencies:** Phases 3–5; authorized internal records; optional AI/email provider credentials; durable object/database destinations and key management.<br>
-**Completion criteria:** M08, M10 and M12 criteria; rule mode works with model off; least privilege verified; encrypted backup restored in isolation with documented hash/query evidence.<br>
-**Tests:** retrieval tenant scope, injection cases, source citations, human confirmation, admin RBAC, notifications, redaction, backup/restore, retention deletion and legal-hold semantics.<br>
-**Known limitations:** LLM outputs remain probabilistic suggestions, not evidence; external AI use requires operator data-policy approval and credentials.
-
-### Phase 10 — Tauri desktop, release hardening and production operations (M13)
-
-**Features:** Windows/Linux desktop packages; responsive browser polish; final deployment topology, reverse proxy/TLS, health/readiness, monitoring, rate limits, retention, backups, restore, installation and operator/admin guides; build/release checklist and known-limits register.<br>
-**Files/services:** `apps/desktop`, production Dockerfiles/Compose, `infrastructure/nginx`, deployment and desktop guides, release scripts/checklist, docs/architecture/API/security/schema/user/admin/integration manuals.<br>
-**Dependencies:** stable API contracts and completed target modules; CI runners/Windows and Linux build tools; operator-owned domains/certificates/database/storage/identity/provider accounts.<br>
-**Completion criteria:** production builds pass; browser plus requested platform packages are actually built and smoke-tested; security/dependency/secret tests pass; M13 and all claimed module outcomes pass; backups restore; README and progress accurately list omissions and credentials.<br>
-**Tests:** clean build from lockfile; API and web integration; platform install/run; TLS/proxy/cookie/route checks; load and performance baseline; two-tenant security suite; provider real smoke tests where configured; restore drill.<br>
-**Known limitations:** public hosting, commercial imagery rights, network cameras, Android distribution/signing, Windows signing, provider credentials and deployment infrastructure require operator configuration/authorization; never mark release complete for unavailable targets.
+Implement Android application and Windows/Linux desktop packages; test responsive layouts; write installation and deployment documentation. Build and smoke-test each claimed artifact on its supported target. Document unavailable hardware, signing, stores, credentials, licensing and deployment constraints honestly.
 
 ## 12. Documentation deliverables
 
@@ -444,3 +405,19 @@ Maintain `README.md`, `DEVELOPMENT_PROGRESS.md`, `CHANGELOG.md`, `ARCHITECTURE.m
 [10]: https://cesium.com/platform/cesium-ion/content/cesium-world-terrain/ "Cesium World Terrain coverage, resolution and attribution"
 [11]: https://docs.sentinel-hub.com/api/latest/api/overview/billing/ "Sentinel Hub API quotas and subscription billing"
 [12]: https://www.sentinel-hub.com/develop/api/ "Sentinel Hub API service types and capabilities"
+[13]: https://github.com/komoot/photon/ "Photon open-source geocoder and public demo usage guidance"
+[14]: https://operations.osmfoundation.org/policies/tiles/ "OpenStreetMap standard raster tile usage policy"
+[15]: https://operations.osmfoundation.org/policies/nominatim/ "Nominatim public-service acceptable-use policy"
+[16]: https://cesium.com/learn/cesiumjs-learn/cesiumjs-terrain/ "CesiumJS terrain provider setup"
+[17]: https://cesium.com/platform/cesium-ion/content/cesium-osm-buildings/ "Cesium ion OpenStreetMap Buildings content and access"
+[13]: https://github.com/komoot/photon/ "Photon open-source geocoder and public demo usage guidance"
+[14]: https://operations.osmfoundation.org/policies/tiles/ "OpenStreetMap standard raster tile usage policy"
+[15]: https://operations.osmfoundation.org/policies/nominatim/ "Nominatim public-service acceptable-use policy"
+[16]: https://cesium.com/learn/cesiumjs-learn/cesiumjs-terrain/ "CesiumJS terrain provider setup"
+[17]: https://cesium.com/platform/cesium-ion/content/cesium-osm-buildings/ "Cesium ion OpenStreetMap Buildings content and access"
+
+[18]: https://supabase.com/docs/guides/auth/server-side/creating-a-client "Supabase server-side Auth client and cookie integration"
+[19]: https://supabase.com/docs/reference/javascript/auth-signinwithpassword "Supabase JavaScript password sign-in contract"
+[20]: https://supabase.com/docs/guides/database/postgres/row-level-security "Supabase Postgres row-level security guidance"
+[21]: https://supabase.com/docs/guides/database/extensions/postgis "Supabase PostGIS extension setup and spatial queries"
+[22]: https://supabase.com/docs/guides/deployment/database-migrations "Supabase database migration workflow"

@@ -5,7 +5,7 @@ interface RouteManifest { routes: Array<{ path: string; title: string }> }
 
 const manifest = JSON.parse(readFileSync(new URL("../public/manus-routes.json", import.meta.url), "utf8")) as RouteManifest;
 
-const actualRoutes = ["/", "/locations", "/satellites", "/cameras", "/assets", "/drones", "/analysis", "/assistant", "/incidents", "/events", "/reports", "/admin"];
+const actualRoutes = ["/", "/login", "/invite/:token", "/locations", "/satellites", "/cameras", "/assets", "/drones", "/analysis", "/assistant", "/incidents", "/events", "/reports", "/admin"];
 
 describe("public route manifest", () => {
   it("lists every page route exactly once", () => {

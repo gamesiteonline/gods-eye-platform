@@ -1,23 +1,28 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import * as Cesium from "cesium";
-import type { DemoLocation } from "../types";
+import type { DemoLocation, GeocoderResult, ImageryComparison, SavedLocation } from "../types";
 
-export type LayerId = "imagery" | "terrain" | "roads" | "buildings" | "cameras" | "devices" | "vehicles" | "drones" | "incidents" | "geofences" | "weather" | "history";
+export type LayerId = "imagery" | "terrain" | "roads" | "buildings" | "cameras" | "devices" | "vehicles" | "drones" | "incidents" | "geofences" | "weather" | "history" | "locations";
 export type LayerVisibility = Record<LayerId, boolean>;
 
 type Coordinate = [longitude: number, latitude: number];
 
 interface GlobeViewProps {
   locations: DemoLocation[];
+  savedLocations: SavedLocation[];
+  searchPoint?: GeocoderResult;
   layers: LayerVisibility;
   selectedId?: string;
   sceneDate: string;
+  comparison: ImageryComparison;
   measurementPoints: Coordinate[];
+  roadTileBaseUrl?: string;
   viewerRef: MutableRefObject<Cesium.Viewer | null>;
   onSelect: (locationId?: string) => void;
   onGlobeClick: (coordinate: Coordinate) => void;
   onCoordinateHover: (coordinate?: Coordinate) => void;
   onImageryError: () => void;
+  onRoadsError: () => void;
 }
 
 const categoryLayer: Record<DemoLocation["category"], LayerId> = {
@@ -36,17 +41,91 @@ const markerColors: Record<DemoLocation["category"], string> = {
   incident: "#ff625f",
 };
 
-export function GlobeView({ locations, layers, selectedId, sceneDate, measurementPoints, viewerRef, onSelect, onGlobeClick, onCoordinateHover, onImageryError }: GlobeViewProps) {
+function nasaImageryProvider(date: string, onError: () => void) {
+  const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
+  const provider = new Cesium.UrlTemplateImageryProvider({
+    url,
+    maximumLevel: 9,
+    credit: new Cesium.Credit(`NASA GIBS · MODIS Terra Corrected Reflectance · ${date} · historical`),
+  });
+  provider.errorEvent.addEventListener(onError);
+  return provider;
+}
+
+function addLocationEntity(
+  source: Cesium.CustomDataSource,
+  id: string,
+  label: string,
+  longitude: number,
+  latitude: number,
+  colorHex: string,
+  selected: boolean,
+  sourceMode: string,
+  description?: string,
+) {
+  const color = Cesium.Color.fromCssColorString(colorHex);
+  source.entities.add({
+    id,
+    name: label,
+    description: description ?? label,
+    position: Cesium.Cartesian3.fromDegrees(longitude, latitude, 100),
+    point: {
+      pixelSize: selected ? 15 : 10,
+      color,
+      outlineColor: Cesium.Color.fromCssColorString("#07111b"),
+      outlineWidth: selected ? 3 : 2,
+      scaleByDistance: new Cesium.NearFarScalar(1_000_000, 1.45, 20_000_000, 0.7),
+      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    },
+    label: {
+      text: label.toUpperCase(),
+      font: "600 10px Inter, sans-serif",
+      fillColor: Cesium.Color.fromCssColorString("#d9faff"),
+      outlineColor: Cesium.Color.fromCssColorString("#050a12"),
+      outlineWidth: 3,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+      pixelOffset: new Cesium.Cartesian2(14, -3),
+      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 5_000_000),
+      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    },
+    properties: { sourceMode },
+  });
+}
+
+export function GlobeView({
+  locations,
+  savedLocations,
+  searchPoint,
+  layers,
+  selectedId,
+  sceneDate,
+  comparison,
+  measurementPoints,
+  roadTileBaseUrl,
+  viewerRef,
+  onSelect,
+  onGlobeClick,
+  onCoordinateHover,
+  onImageryError,
+  onRoadsError,
+}: GlobeViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const entitiesRef = useRef<Cesium.CustomDataSource | null>(null);
+  const demoDataRef = useRef<Cesium.CustomDataSource | null>(null);
+  const savedDataRef = useRef<Cesium.CustomDataSource | null>(null);
+  const searchDataRef = useRef<Cesium.CustomDataSource | null>(null);
   const measurementRef = useRef<Cesium.CustomDataSource | null>(null);
-  const imageryRef = useRef<Cesium.ImageryLayer | null>(null);
-  const callbacksRef = useRef({ onSelect, onGlobeClick, onCoordinateHover, onImageryError });
-  callbacksRef.current = { onSelect, onGlobeClick, onCoordinateHover, onImageryError };
+  const imageryLayersRef = useRef<Cesium.ImageryLayer[]>([]);
+  const roadsLayerRef = useRef<Cesium.ImageryLayer | null>(null);
+  const roadUrlRef = useRef<string | undefined>(undefined);
+  const roadsErrorReportedRef = useRef(false);
+  const callbacksRef = useRef({ onSelect, onGlobeClick, onCoordinateHover, onImageryError, onRoadsError });
+  callbacksRef.current = { onSelect, onGlobeClick, onCoordinateHover, onImageryError, onRoadsError };
 
   useEffect(() => {
-    if (!containerRef.current) return;
-    const viewer = new Cesium.Viewer(containerRef.current, {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const viewer = new Cesium.Viewer(container, {
       animation: false,
       baseLayerPicker: false,
       baseLayer: false,
@@ -60,29 +139,30 @@ export function GlobeView({ locations, layers, selectedId, sceneDate, measuremen
       selectionIndicator: false,
       scene3DOnly: true,
       shouldAnimate: false,
-      requestRenderMode: false,
+      requestRenderMode: true,
+      maximumRenderTimeChange: Number.POSITIVE_INFINITY,
+      useBrowserRecommendedResolution: false,
     });
     viewerRef.current = viewer;
+    viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, window.matchMedia("(max-width: 600px)").matches ? 1 : 1.25);
     viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#050a12");
     viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#07121d");
     viewer.scene.globe.enableLighting = true;
     viewer.scene.globe.showGroundAtmosphere = true;
     viewer.scene.globe.depthTestAgainstTerrain = false;
+    viewer.scene.globe.maximumScreenSpaceError = window.matchMedia("(max-width: 600px)").matches ? 3.5 : 2.25;
 
-    const imageUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${sceneDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
-    const imageryProvider = new Cesium.UrlTemplateImageryProvider({
-      url: imageUrl,
-      maximumLevel: 9,
-      credit: new Cesium.Credit("NASA GIBS · MODIS Terra Corrected Reflectance · historical daily image"),
-    });
-    imageryProvider.errorEvent.addEventListener(() => callbacksRef.current.onImageryError());
-    imageryRef.current = viewer.imageryLayers.addImageryProvider(imageryProvider);
-
-    const markerData = new Cesium.CustomDataSource("authorized-demo-records");
+    const demoData = new Cesium.CustomDataSource("fictional-demo-records");
+    const savedData = new Cesium.CustomDataSource("authorized-postgis-locations");
+    const searchData = new Cesium.CustomDataSource("photon-search-result");
     const measurementData = new Cesium.CustomDataSource("measurements");
-    entitiesRef.current = markerData;
+    demoDataRef.current = demoData;
+    savedDataRef.current = savedData;
+    searchDataRef.current = searchData;
     measurementRef.current = measurementData;
-    void viewer.dataSources.add(markerData);
+    void viewer.dataSources.add(demoData);
+    void viewer.dataSources.add(savedData);
+    void viewer.dataSources.add(searchData);
     void viewer.dataSources.add(measurementData);
     viewer.camera.setView({
       destination: Cesium.Cartesian3.fromDegrees(5, 18, 25_000_000),
@@ -93,7 +173,7 @@ export function GlobeView({ locations, layers, selectedId, sceneDate, measuremen
     clickHandler.setInputAction((movement: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
       const hit = viewer.scene.pick(movement.position);
       const pickedId = hit?.id && typeof hit.id === "object" ? (hit.id as Cesium.Entity).id : hit?.id;
-      if (typeof pickedId === "string" && pickedId.startsWith("demo-")) {
+      if (typeof pickedId === "string" && (pickedId.startsWith("demo-") || pickedId.startsWith("photon:") || pickedId.startsWith("saved-location:"))) {
         callbacksRef.current.onSelect(pickedId);
         return;
       }
@@ -115,60 +195,140 @@ export function GlobeView({ locations, layers, selectedId, sceneDate, measuremen
       callbacksRef.current.onCoordinateHover([Cesium.Math.toDegrees(position.longitude), Cesium.Math.toDegrees(position.latitude)]);
     }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
 
-    const resizeObserver = new ResizeObserver(() => viewer.resize());
-    resizeObserver.observe(containerRef.current);
+    const resizeObserver = new ResizeObserver(() => {
+      viewer.resize();
+      const mobile = window.matchMedia("(max-width: 600px)").matches;
+      viewer.resolutionScale = Math.min(window.devicePixelRatio || 1, mobile ? 1 : 1.25);
+      viewer.scene.globe.maximumScreenSpaceError = mobile ? 3.5 : 2.25;
+      viewer.scene.requestRender();
+    });
+    resizeObserver.observe(container);
+    viewer.scene.requestRender();
+
     return () => {
       resizeObserver.disconnect();
       clickHandler.destroy();
       viewerRef.current = null;
-      entitiesRef.current = null;
+      demoDataRef.current = null;
+      savedDataRef.current = null;
+      searchDataRef.current = null;
       measurementRef.current = null;
-      imageryRef.current = null;
+      imageryLayersRef.current = [];
+      roadsLayerRef.current = null;
+      roadUrlRef.current = undefined;
       if (!viewer.isDestroyed()) viewer.destroy();
     };
-  }, [sceneDate, viewerRef]);
+  }, [viewerRef]);
 
   useEffect(() => {
-    const dataSource = entitiesRef.current;
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    for (const layer of imageryLayersRef.current) viewer.imageryLayers.remove(layer, true);
+    imageryLayersRef.current = [];
+
+    if (layers.imagery) {
+      if (layers.history) {
+        const beforeLayer = viewer.imageryLayers.addImageryProvider(nasaImageryProvider(comparison.beforeDate, () => callbacksRef.current.onImageryError()));
+        const afterLayer = viewer.imageryLayers.addImageryProvider(nasaImageryProvider(comparison.afterDate, () => callbacksRef.current.onImageryError()));
+        beforeLayer.splitDirection = Cesium.SplitDirection.LEFT;
+        afterLayer.splitDirection = Cesium.SplitDirection.RIGHT;
+        imageryLayersRef.current = [beforeLayer, afterLayer];
+        viewer.scene.splitPosition = comparison.split;
+      } else {
+        const baseLayer = viewer.imageryLayers.addImageryProvider(nasaImageryProvider(sceneDate, () => callbacksRef.current.onImageryError()));
+        imageryLayersRef.current = [baseLayer];
+      }
+    }
+    if (layers.roads && roadsLayerRef.current) viewer.imageryLayers.raiseToTop(roadsLayerRef.current);
+
+    viewer.scene.requestRender();
+  }, [comparison.afterDate, comparison.beforeDate, comparison.split, layers.history, layers.imagery, layers.roads, sceneDate, viewerRef]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const baseUrl = roadTileBaseUrl?.replace(/\/+$/, "");
+
+    if (!layers.roads || !baseUrl) {
+      if (roadsLayerRef.current) viewer.imageryLayers.remove(roadsLayerRef.current, true);
+      roadsLayerRef.current = null;
+      roadUrlRef.current = undefined;
+      viewer.scene.requestRender();
+      return;
+    }
+
+    if (!roadsLayerRef.current || roadUrlRef.current !== baseUrl) {
+      if (roadsLayerRef.current) viewer.imageryLayers.remove(roadsLayerRef.current, true);
+      const provider = new Cesium.UrlTemplateImageryProvider({
+        url: `${baseUrl}/{z}/{x}/{y}.png`,
+        maximumLevel: 19,
+        credit: new Cesium.Credit("© OpenStreetMap contributors · https://www.openstreetmap.org/copyright"),
+      });
+      provider.errorEvent.addEventListener(() => {
+        if (roadsErrorReportedRef.current) return;
+        roadsErrorReportedRef.current = true;
+        callbacksRef.current.onRoadsError();
+      });
+      roadsLayerRef.current = viewer.imageryLayers.addImageryProvider(provider);
+      roadUrlRef.current = baseUrl;
+      roadsErrorReportedRef.current = false;
+    }
+
+    if (roadsLayerRef.current) {
+      roadsLayerRef.current.show = true;
+      roadsLayerRef.current.alpha = layers.history ? 0.45 : 0.82;
+      viewer.imageryLayers.raiseToTop(roadsLayerRef.current);
+    }
+    viewer.scene.requestRender();
+  }, [layers.history, layers.roads, roadTileBaseUrl, viewerRef]);
+
+  useEffect(() => {
+    const dataSource = demoDataRef.current;
+    const viewer = viewerRef.current;
     if (!dataSource) return;
     dataSource.entities.removeAll();
     for (const location of locations) {
       if (!layers[categoryLayer[location.category]]) continue;
-      const selected = location.id === selectedId;
-      const color = Cesium.Color.fromCssColorString(markerColors[location.category]);
-      dataSource.entities.add({
-        id: location.id,
-        name: location.label,
-        position: Cesium.Cartesian3.fromDegrees(location.longitude, location.latitude, 100),
-        point: {
-          pixelSize: selected ? 15 : 10,
-          color,
-          outlineColor: Cesium.Color.fromCssColorString("#07111b"),
-          outlineWidth: selected ? 3 : 2,
-          scaleByDistance: new Cesium.NearFarScalar(1_000_000, 1.45, 20_000_000, 0.7),
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-        label: {
-          text: location.label.toUpperCase(),
-          font: "600 10px Inter, sans-serif",
-          fillColor: Cesium.Color.fromCssColorString("#d9faff"),
-          outlineColor: Cesium.Color.fromCssColorString("#050a12"),
-          outlineWidth: 3,
-          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          pixelOffset: new Cesium.Cartesian2(14, -3),
-          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 5_000_000),
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-        properties: { sourceMode: "simulated", category: location.category },
-      });
+      addLocationEntity(dataSource, location.id, location.label, location.longitude, location.latitude, markerColors[location.category], location.id === selectedId, "simulated");
     }
-  }, [layers, locations, selectedId]);
+    viewer?.scene.requestRender();
+  }, [layers, locations, selectedId, viewerRef]);
+
+  useEffect(() => {
+    const dataSource = savedDataRef.current;
+    const viewer = viewerRef.current;
+    if (!dataSource) return;
+    dataSource.entities.removeAll();
+    if (layers.locations) {
+      for (const location of savedLocations) {
+        const id = `saved-location:${location.id}`;
+        addLocationEntity(dataSource, id, location.name, location.longitude, location.latitude, "#9b8bff", selectedId === id, location.source_mode, location.description);
+      }
+    }
+    viewer?.scene.requestRender();
+  }, [layers.locations, savedLocations, selectedId, viewerRef]);
+
+  useEffect(() => {
+    const dataSource = searchDataRef.current;
+    const viewer = viewerRef.current;
+    if (!dataSource) return;
+    dataSource.entities.removeAll();
+    if (searchPoint) {
+      const id = `photon:${searchPoint.id}`;
+      addLocationEntity(dataSource, id, searchPoint.label, searchPoint.longitude, searchPoint.latitude, "#52e7f5", selectedId === id, "historical-geocoder-result", searchPoint.precision);
+    }
+    viewer?.scene.requestRender();
+  }, [searchPoint, selectedId, viewerRef]);
 
   useEffect(() => {
     const measurementData = measurementRef.current;
+    const viewer = viewerRef.current;
     if (!measurementData) return;
     measurementData.entities.removeAll();
-    if (measurementPoints.length === 0) return;
+    if (measurementPoints.length === 0) {
+      viewer?.scene.requestRender();
+      return;
+    }
     const positions = Cesium.Cartesian3.fromDegreesArray(measurementPoints.flat());
     measurementData.entities.add({
       id: "measurement-line",
@@ -194,11 +354,8 @@ export function GlobeView({ locations, layers, selectedId, sceneDate, measuremen
         },
       });
     }
-  }, [measurementPoints]);
+    viewer?.scene.requestRender();
+  }, [measurementPoints, viewerRef]);
 
-  useEffect(() => {
-    if (imageryRef.current) imageryRef.current.show = layers.imagery;
-  }, [layers.imagery]);
-
-  return <div className="cesium-container" ref={containerRef} aria-label="Interactive 3D Earth showing fictional demonstration records" role="region" onMouseLeave={() => callbacksRef.current.onCoordinateHover(undefined)} />;
+  return <div className="cesium-container" ref={containerRef} aria-label="Interactive 3D Earth showing fictional DEMO MODE records, external search results and authorized organization locations" role="region" onMouseLeave={() => callbacksRef.current.onCoordinateHover(undefined)} />;
 }
