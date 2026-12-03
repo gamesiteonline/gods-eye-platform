@@ -9,7 +9,7 @@
     "declaration": true,
     "removeComments": true,
     "noEmit": false,
-    "outDir": "../../dist/api",
+    "outDir": "../../.api-build",
     "rootDir": "src",
     "types": ["node"]
   },

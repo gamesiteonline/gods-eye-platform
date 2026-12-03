@@ -8,10 +8,10 @@
     "dev": "concurrently -k -n API,WEB -c cyan,magenta \"corepack pnpm dev:api\" \"corepack pnpm dev:web\"",
     "dev:web": "vite --host 0.0.0.0 --port 3000",
     "dev:api": "API_PORT=3001 tsx watch --tsconfig apps/api/tsconfig.json apps/api/src/main.ts",
-    "build": "corepack pnpm typecheck && corepack pnpm exec vite build && corepack pnpm exec tsc -p apps/api/tsconfig.json",
-    "typecheck": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",
+    "build": "corepack pnpm typecheck && corepack pnpm exec vite build && corepack pnpm exec tsc -p apps/api/tsconfig.json && node -e \"require('node:fs').writeFileSync('.api-build/package.json', JSON.stringify({ type: 'commonjs' }))\"",
+    "typecheck": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit --target ES2022 --module ESNext --moduleResolution Bundler --esModuleInterop --skipLibCheck --experimentalDecorators --emitDecoratorMetadata --types node 'api/[...path].ts'",
     "test": "vitest run",
-    "lint": "eslint apps tests eslint.config.js vite.config.ts vitest.config.ts --max-warnings=0"
+    "lint": "eslint api apps tests eslint.config.js vite.config.ts vitest.config.ts --max-warnings=0"
   },
   "dependencies": {
     "@nestjs/common": "12.5.1",
