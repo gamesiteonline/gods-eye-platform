@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Cesium from "cesium";
-import { Activity, Bookmark, Check, ChevronDown, Crosshair, Database, Layers3, LocateFixed, LoaderCircle, MapPin, Minus, Plus, RotateCcw, Ruler, Satellite, ShieldAlert, Signal, X } from "lucide-react";
+import { Activity, Bookmark, Check, ChevronDown, Crosshair, Database, Layers3, LocateFixed, LoaderCircle, MapPin, Maximize2, Minimize2, Minus, Plus, RotateCcw, Ruler, Satellite, ShieldAlert, Signal, X } from "lucide-react";
 import { GlobeView, type LayerId, type LayerVisibility } from "../components/GlobeView";
 import type { ShellContext } from "../components/AppShell";
 import { apiFetch } from "../lib/api";
@@ -70,10 +70,11 @@ function organizationLabel(organization: OrganizationAccess) {
 }
 
 export function GlobalPage() {
-  const { overview, imagery, session, isSessionLoading, isOverviewLoading, isOverviewError, searchRequest } = useOutletContext<ShellContext>();
+  const { overview, imagery, session, isSessionLoading, isOverviewLoading, isOverviewError, isImageryLoading, isImageryError, searchRequest } = useOutletContext<ShellContext>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const viewerRef = useRef<Cesium.Viewer | null>(null);
+  const mapStageRef = useRef<HTMLDivElement>(null);
   const cursorCoordinateRef = useRef<Coordinate | undefined>(undefined);
   const locationsRef = useRef<DemoLocation[]>(EMPTY_LOCATIONS);
   const savedLocationsRef = useRef<SavedLocation[]>(EMPTY_SAVED_LOCATIONS);
@@ -81,6 +82,7 @@ export function GlobalPage() {
   const [selectedId, setSelectedId] = useState<string>();
   const [cursorCoordinate, setCursorCoordinate] = useState<Coordinate | undefined>(undefined);
   const [layerPanelOpen, setLayerPanelOpen] = useState(true);
+  const [mapFullscreen, setMapFullscreen] = useState(false);
   const [searchPanelOpen, setSearchPanelOpen] = useState(false);
   const [datePanelOpen, setDatePanelOpen] = useState(false);
   const [measureMode, setMeasureMode] = useState(false);
@@ -364,6 +366,44 @@ export function GlobalPage() {
     setSearchMessage(`NASA GIBS MODIS Terra historical comparison requested · ${before} vs ${after}. Tile availability can vary by date and region.`);
   }
 
+  function toggleMapFullscreen() {
+    const stage = mapStageRef.current;
+    if (!stage) return;
+    if (mapFullscreen && document.fullscreenElement !== stage) {
+      setMapFullscreen(false);
+      return;
+    }
+    if (document.fullscreenElement === stage) {
+      void document.exitFullscreen().catch(() => setMapFullscreen(false));
+      return;
+    }
+    if (document.fullscreenElement) {
+      void document.exitFullscreen()
+        .then(() => stage.requestFullscreen())
+        .then(() => setMapFullscreen(true))
+        .catch(() => setMapFullscreen(true));
+      return;
+    }
+    if (typeof stage.requestFullscreen === "function") {
+      void stage.requestFullscreen().then(() => setMapFullscreen(true)).catch(() => setMapFullscreen(true));
+      return;
+    }
+    setMapFullscreen((current) => !current);
+  }
+
+  useEffect(() => {
+    const updateFullscreen = () => setMapFullscreen(document.fullscreenElement === mapStageRef.current);
+    const exitFallbackWithEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.fullscreenElement) setMapFullscreen(false);
+    };
+    document.addEventListener("fullscreenchange", updateFullscreen);
+    document.addEventListener("keydown", exitFallbackWithEscape);
+    return () => {
+      document.removeEventListener("fullscreenchange", updateFullscreen);
+      document.removeEventListener("keydown", exitFallbackWithEscape);
+    };
+  }, []);
+
   function flyHome() {
     viewerRef.current?.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(5, 18, 25_000_000), duration: 1.25 });
   }
@@ -389,11 +429,13 @@ export function GlobalPage() {
   const activeRoadStatus = roadLayerAvailable ? "CONFIGURED" : roadConfiguration?.status === "error" ? "ERROR" : "AWAITING";
   const savedLocationsStatus = isSessionLoading ? "CHECKING" : !session?.user ? "SIGN IN" : organizationsQuery.isLoading ? "LOADING" : organizationsQuery.isError ? "ERROR" : !currentOrganization ? "NO ORG" : savedLocationsQuery.isLoading ? "LOADING" : savedLocationsQuery.isError ? "ERROR" : savedLocationsQuery.isSuccess ? "AUTHORIZED" : "CHECKING";
   const savedLocationsStatusClass = savedLocationsQuery.isSuccess ? "good" : savedLocationsQuery.isError || organizationsQuery.isError ? "error" : "pending";
+  const imagerySampleStatus = imagery?.status === "connected" ? "SAMPLE TILE OK" : imagery?.status === "disconnected" ? "SAMPLE TILE UNAVAILABLE" : imagery?.status === "error" || isImageryError ? "CHECK FAILED" : isImageryLoading ? "CHECKING SAMPLE" : "STATUS UNKNOWN";
+  const imagerySampleClass = imagery?.status === "connected" ? "good" : imagery?.status === "error" || imagery?.status === "disconnected" || isImageryError ? "error" : "pending";
 
   return (
     <section className="global-layout" aria-label="Global intelligence">
       <div className="map-column">
-        <div className="map-stage">
+        <div className={`map-stage${mapFullscreen ? " is-fullscreen" : ""}`} ref={mapStageRef}>
           <GlobeView
             locations={locations}
             savedLocations={savedLocations}
@@ -421,7 +463,7 @@ export function GlobalPage() {
           <div className="map-source-chip">
             <span className={`health-dot ${imagery?.status === "connected" ? "is-ok" : imagery?.status === "disconnected" || imagery?.status === "error" ? "is-error" : "is-unknown"}`} />
             <div><strong>NASA EARTHDATA GIBS</strong><small>{layers.history ? `${beforeDate}  ← / →  ${afterDate} · HISTORICAL` : `MODIS TERRA · HISTORICAL · ${sceneDate}`}</small></div>
-            <span className="source-tag">{imagery?.status === "connected" ? "SAMPLE OK" : imagery?.status === "disconnected" ? "NO SAMPLE" : imagery?.status === "error" ? "ERROR" : "CHECKING"}</span>
+            <span className="source-tag">{imagery?.status === "connected" ? "SAMPLE OK" : imagery?.status === "disconnected" ? "NO SAMPLE" : imagery?.status === "error" || isImageryError ? "CHECK ERROR" : isImageryLoading ? "CHECKING" : "UNKNOWN"}</span>
           </div>
 
           <div className="map-actions">
@@ -462,7 +504,8 @@ export function GlobalPage() {
             <button type="button" onClick={zoomIn} aria-label="Zoom in"><Plus size={17} /></button>
             <button type="button" onClick={zoomOut} aria-label="Zoom out"><Minus size={17} /></button>
             <span className="control-rule" />
-            <button type="button" onClick={flyHome} aria-label="Return to globe view"><LocateFixed size={16} /></button>
+            <button type="button" onClick={flyHome} aria-label="Return to global view" title="Return to global view"><LocateFixed size={16} /></button>
+            <button type="button" onClick={toggleMapFullscreen} aria-label={mapFullscreen ? "Exit full-screen Earth view" : "Expand Earth to full screen"} title={mapFullscreen ? "Exit full screen" : "Full-screen Earth"}>{mapFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
             <button type="button" onClick={resetOrientation} aria-label="Reset map orientation"><RotateCcw size={15} /></button>
           </div>
 
@@ -509,11 +552,11 @@ export function GlobalPage() {
           {overview && overview.events.length === 0 && <div className="empty-events">No demo events returned.</div>}
         </div>
 
-        <div className="intel-section-head source-heading"><span>PROVIDER STATUS</span><span className="source-count">02</span></div>
+        <div className="intel-section-head source-heading"><span>PROVIDER STATUS</span><span className="source-count">03</span></div>
         <div className="provider-card">
           <div className="provider-icon"><Satellite size={17} /></div>
-          <div className="provider-copy"><strong>NASA Earthdata GIBS</strong><small>Server-checked sample tile</small></div>
-          <span className={`status-text ${imagery?.status === "connected" ? "good" : "pending"}`}>{imagery?.status === "connected" ? "SAMPLE OK" : imagery?.status === "disconnected" ? "OFFLINE" : imagery?.status === "error" ? "ERROR" : "CHECKING"}</span>
+          <div className="provider-copy"><strong>NASA Earthdata GIBS</strong><small>One server-checked sample tile · not full-scene verification</small></div>
+          <span className={`status-text ${imagerySampleClass}`}>{imagerySampleStatus}</span>
           <div className="provider-meta"><span>Scene date</span><b>{sceneDate}</b><span>Checked</span><b>{imagery?.checkedAt ? new Date(imagery.checkedAt).toLocaleTimeString([], { timeZone: "UTC", hour: "2-digit", minute: "2-digit" }) + " UTC" : "—"}</b></div>
           <div className="provider-attribution">NASA Global Imagery Browse Services (GIBS) · MODIS Terra corrected reflectance. Historical, not live. Server status checks one sample tile; browser tile availability may vary.</div>
         </div>

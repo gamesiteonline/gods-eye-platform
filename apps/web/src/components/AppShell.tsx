@@ -19,6 +19,8 @@ export interface ShellContext {
   isSessionLoading: boolean;
   isOverviewLoading: boolean;
   isOverviewError: boolean;
+  isImageryLoading: boolean;
+  isImageryError: boolean;
   refreshAuth: () => Promise<void>;
   refreshOrganizations: () => Promise<void>;
   onSearch: (query: string) => void;
@@ -76,6 +78,8 @@ export function AppShell() {
     isSessionLoading: sessionQuery.isLoading,
     isOverviewLoading: overviewQuery.isLoading,
     isOverviewError: overviewQuery.isError,
+    isImageryLoading: imageryQuery.isLoading,
+    isImageryError: imageryQuery.isError,
     refreshAuth,
     refreshOrganizations,
     onSearch: (search) => setSearchRequest({ query: search, nonce: Date.now() }),

@@ -1,22 +1,22 @@
 import { NavLink } from "react-router-dom";
 import {
-  Bot, Building2, Camera, ChartNoAxesCombined, FileText, Globe2,
-  MapPinned, Plane, Radio, Satellite, ShieldAlert, Truck,
+  Bot, Camera, ChartNoAxesCombined, FileText, Globe2,
+  MapPinned, Plane, Radio, Satellite, ShieldAlert, ShieldCheck, Truck,
 } from "lucide-react";
 
 const navigation = [
   { to: "/", label: "Global intelligence", short: "GLOBAL", icon: Globe2, end: true },
+  { to: "/admin", label: "Auth & organization security", short: "AUTH / SECURITY", icon: ShieldCheck },
   { to: "/locations", label: "Location intelligence", short: "LOCATIONS", icon: MapPinned },
-  { to: "/satellites", label: "Satellite intelligence", short: "SATELLITES", icon: Satellite },
   { to: "/cameras", label: "Camera network", short: "CAMERAS", icon: Camera },
-  { to: "/assets", label: "Devices & assets", short: "ASSETS", icon: Truck },
+  { to: "/assets", label: "Devices & vehicles", short: "ASSETS", icon: Truck },
   { to: "/drones", label: "Drone intelligence", short: "DRONES", icon: Plane },
+  { to: "/satellites", label: "Satellite intelligence", short: "SATELLITES", icon: Satellite },
   { to: "/analysis", label: "Intelligence analysis", short: "ANALYSIS", icon: ChartNoAxesCombined },
   { to: "/assistant", label: "AI assistant", short: "AI ASSISTANT", icon: Bot },
   { to: "/incidents", label: "Incident management", short: "INCIDENTS", icon: ShieldAlert },
   { to: "/events", label: "Live events", short: "LIVE EVENTS", icon: Radio },
   { to: "/reports", label: "Reports & exports", short: "REPORTS", icon: FileText },
-  { to: "/admin", label: "Administration", short: "ADMINISTRATION", icon: Building2 },
 ];
 
 export function Sidebar() {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import * as Cesium from "cesium";
 import type { DemoLocation, GeocoderResult, ImageryComparison, SavedLocation } from "../types";
+import { getMarkerClusterStyle } from "../lib/marker-clustering";
 
 export type LayerId = "imagery" | "terrain" | "roads" | "buildings" | "cameras" | "devices" | "vehicles" | "drones" | "incidents" | "geofences" | "weather" | "history" | "locations";
 export type LayerVisibility = Record<LayerId, boolean>;
@@ -153,6 +154,25 @@ export function GlobeView({
     viewer.scene.globe.maximumScreenSpaceError = window.matchMedia("(max-width: 600px)").matches ? 3.5 : 2.25;
 
     const demoData = new Cesium.CustomDataSource("fictional-demo-records");
+    demoData.clustering.enabled = true;
+    demoData.clustering.pixelRange = 48;
+    demoData.clustering.minimumClusterSize = 3;
+    demoData.clustering.clusterEvent.addEventListener((entities, cluster) => {
+      const style = getMarkerClusterStyle(entities.length);
+      cluster.label.show = true;
+      cluster.label.text = style.label;
+      cluster.label.font = "600 12px Inter, sans-serif";
+      cluster.label.fillColor = Cesium.Color.fromCssColorString("#061116");
+      cluster.label.showBackground = true;
+      cluster.label.backgroundColor = Cesium.Color.fromCssColorString(style.color);
+      cluster.label.backgroundPadding = new Cesium.Cartesian2(8, 5);
+      cluster.billboard.show = false;
+      cluster.point.show = true;
+      cluster.point.pixelSize = style.pixelSize;
+      cluster.point.color = Cesium.Color.fromCssColorString(style.color);
+      cluster.point.outlineColor = Cesium.Color.fromCssColorString("#07111b");
+      cluster.point.outlineWidth = 2;
+    });
     const savedData = new Cesium.CustomDataSource("authorized-postgis-locations");
     const searchData = new Cesium.CustomDataSource("photon-search-result");
     const measurementData = new Cesium.CustomDataSource("measurements");
