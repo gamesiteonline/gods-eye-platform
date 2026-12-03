@@ -16,6 +16,18 @@ const { createApiApp } = require("../.api-build/create-api-app.js") as {
 let appPromise: Promise<ApiApp> | undefined;
 
 export default async function handler(request: Request, response: Response): Promise<void> {
+  const rewrittenUrl = new URL(request.url, "https://internal.invalid");
+  const nestedPath = rewrittenUrl.searchParams.get("__gods_eye_path");
+  if (nestedPath) {
+    rewrittenUrl.searchParams.delete("__gods_eye_path");
+    const safePath = nestedPath
+      .split("/")
+      .filter((segment) => segment && segment !== "." && segment !== "..")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/");
+    request.url = `/api/${safePath}${rewrittenUrl.search}`;
+  }
+
   appPromise ??= createApiApp();
   const app = await appPromise;
   const expressHandler = app.getHttpAdapter().getInstance() as unknown as (request: Request, response: Response) => void;
